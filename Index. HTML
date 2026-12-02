@@ -1,105 +1,96 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>StockPro Mobile</title>
-<style>
-body{font-family:Arial;background:#f1f5f9;margin:0;padding:16px;color:#1e293b}
-header{background:#0f172a;color:white;padding:20px;border-radius:12px;text-align:center}
-.card{background:white;padding:18px;margin-top:16px;border-radius:12px}
-input,select,button{width:100%;padding:12px;margin-top:10px;box-sizing:border-box;font-size:16px;border-radius:8px}
-button{background:#2563eb;color:white;border:0;font-weight:bold}
-.produto{padding:12px;border:1px solid #ddd;margin-top:10px;border-radius:8px}
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Estoque Dinâmico & Prateleiras</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.min.js"></script>
 </head>
 <body>
-<header>
-<h1>StockPro Mobile</h1>
-<p>Controle de estoque</p>
-</header>
+    <div class="app-container">
+        <!-- Cabeçalho -->
+        <header>
+            <h1>📦 Meu Estoque</h1>
+            <p>Gerenciamento Rápido de Prateleiras</p>
+        </header>
 
-<section class="card">
-<h2>Cadastrar produto</h2>
-<input id="codigo" placeholder="Código do produto">
-<input id="nome" placeholder="Nome do produto">
-<input id="quantidade" type="number" min="0" placeholder="Quantidade">
-<select id="prateleira">
-<option>A1</option>
-<option>A2</option>
-<option>A3</option>
-<option>A4</option>
-<option>A5</option>
-<option>A6</option>
-<option>A7</option>
-</select>
-<button onclick="cadastrar()">Cadastrar produto</button>
-<p id="mensagem"></p>
-</section>
+        <!-- Barra de Busca -->
+        <section class="search-section">
+            <div class="search-box">
+                <span class="search-icon">🔍</span>
+                <input type="text" id="searchInput" placeholder="Pesquisar código, peça ou prateleira..." oninput="filtrarEstoque()">
+            </div>
+        </section>
+        <!---->
 
-<section class="card">
-<h2>Pesquisar produto</h2>
-<input id="pesquisa" placeholder="Digite código ou nome">
-<button onclick="pesquisar()">Pesquisar</button>
-<div id="resultado"></div>
-</section>
+        <!-- Histórico de Pesquisa do Dia (Some ao reiniciar/fechar) -->
+        <section class="history-section" id="historySection" style="display: none;">
+            <div class="history-header">
+                <span>🕒 Suas buscas recentes:</span>
+                <button class="btn-text" onclick="limparHistorico()">Limpar</button>
+            </div>
+            <div id="historyChips" class="history-chips">
+                <!-- Chips do histórico injetados via JS -->
+            </div>
+        </section>
 
-<section class="card">
-<h2>Estoque cadastrado</h2>
-<div id="lista"></div>
-</section>
+        <!-- Ações Principais -->
+        <section class="actions-section">
+            <button class="btn btn-primary" onclick="abrirModalCadastro()">➕ Novo Item</button>
+            <label for="excelInput" class="btn btn-excel">📥 Importar Excel</label>
+            <input type="file" id="excelInput" accept=".xlsx, .xls" style="display: none;" onchange="importarExcel(event)">
+        </section>
 
-<script>
-let produtos=JSON.parse(localStorage.getItem("stockpro")||"[]");
+        <!-- Contador e Resumo -->
+        <div class="summary-bar">
+            <span id="totalItensBadge">Total: 0 itens</span>
+            <button class="btn-text" onclick="limparBuscaFiltro()">🔄 Limpar Filtros</button>
+        </div>
 
-function cadastrar(){
-const codigo=document.getElementById("codigo").value.trim();
-const nome=document.getElementById("nome").value.trim();
-const quantidade=document.getElementById("quantidade").value;
-const prateleira=document.getElementById("prateleira").value;
-const mensagem=document.getElementById("mensagem");
+        <!-- Lista de Produtos Dinâmica -->
+        <section class="list-section">
+            <div id="listaEstoque" class="estoque-grid"></div>
+        </section>
+    </div>
 
-if(!codigo||!nome||quantidade===""||Number(quantidade)<0||!Number.isInteger(Number(quantidade))){
-mensagem.textContent="Preencha os campos corretamente.";
-return;
-}
+    <!-- Modal de Cadastro / Edição -->
+    <div id="modalItem" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="modalTitulo">Cadastrar Item</h3>
+                <button class="close-btn" onclick="fecharModal()">&times;</button>
+            </div>
+            <form id="formItem" onsubmit="salvarItem(event)">
+                <input type="hidden" id="itemId">
+                <div class="form-group">
+                    <label>Código do Item</label>
+                    <input type="text" id="codigoInput" required placeholder="Ex: 1612">
+                </div>
+                <div class="form-group">
+                    <label>Descrição do Item</label>
+                    <input type="text" id="descricaoInput" required placeholder="Ex: DECAL SPARK AZUL">
+                </div>
+                <div class="form-group">
+                    <label>Prateleira / Localização</label>
+                    <input type="text" id="prateleiraInput" required placeholder="Ex: 1A, 2B, Balcão">
+                </div>
+                <div class="form-group">
+                    <label>Quantidade</label>
+                    <input type="number" id="qtdInput" min="0" value="0">
+                </div>
+                <div class="form-group">
+                    <label>Observações</label>
+                    <input type="text" id="obsInput" placeholder="Ex: Referência / Código de barras">
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-cancel" onclick="fecharModal()">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Salvar Item</button>
+                </div>
+            </form>
+        </div>
+    </div>
 
-if(produtos.some(p=>p.codigo.toLowerCase()===codigo.toLowerCase())){
-mensagem.textContent="Código já cadastrado.";
-return;
-}
-
-produtos.push({codigo,nome,quantidade:Number(quantidade),prateleira});
-localStorage.setItem("stockpro",JSON.stringify(produtos));
-mensagem.textContent="Produto cadastrado com sucesso!";
-mostrar();
-}
-
-function escapar(texto){
-return String(texto).replace(/[&<>"']/g,c=>({
-"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
-})[c]);
-}
-
-function mostrar(){
-document.getElementById("lista").innerHTML=produtos.map(p=>
-`<div class="produto"><b>${escapar(p.nome)}</b><br>Código: ${escapar(p.codigo)}<br>Quantidade: ${p.quantidade}<br>Prateleira: ${escapar(p.prateleira)}</div>`
-).join("")||"Nenhum produto cadastrado.";
-}
-
-function pesquisar(){
-const termo=document.getElementById("pesquisa").value.trim().toLowerCase();
-const encontrados=produtos.filter(p=>
-p.codigo.toLowerCase().includes(termo)||
-p.nome.toLowerCase().includes(termo)
-);
-
-document.getElementById("resultado").innerHTML=encontrados.map(p=>
-`<div class="produto"><b>${escapar(p.nome)}</b><br>Código: ${escapar(p.codigo)}<br>Prateleira: ${escapar(p.prateleira)}<br>Quantidade: ${p.quantidade}</div>`
-).join("")||"Produto não encontrado.";
-}
-
-mostrar();
-</script>
+    <script src="app.js"></script>
 </body>
 </html>
